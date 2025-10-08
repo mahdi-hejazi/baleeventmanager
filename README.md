@@ -170,7 +170,24 @@ DB_DATABASE=database/database.sqlite
 php artisan migrate
 ```
 
-6. **تنظیم توکن بله**
+6. **اجرای Seeder ها (اختیاری)**
+```bash
+# اجرای تمام seeder ها
+php artisan db:seed
+
+# اجرای seeder خاص
+php artisan db:seed --class=SuperAdminSeeder
+
+# اجرای migration و seeder با هم
+php artisan migrate --seed
+```
+
+**نکته**: Seeder `SuperAdminSeeder` سه کاربر سوپر ادمین با شماره‌های زیر ایجاد می‌کند:
+- `09910691698` - برنامه نویس
+- `09112166887` - هادی رستم پور  
+- `09111157181` - مجتبی فروغی
+
+7. **تنظیم توکن بله**
 ```bash
 # در فایل .env
 BALE_BOT_TOKEN=your_bot_token_here
@@ -318,6 +335,21 @@ php artisan bale:set-webhook --info
 
 # استفاده از URL موجود در .env
 php artisan bale:set-webhook
+```
+
+### مدیریت Seeder ها
+```bash
+# اجرای تمام seeder ها
+php artisan db:seed
+
+# اجرای seeder خاص
+php artisan db:seed --class=SuperAdminSeeder
+
+# اجرای migration و seeder با هم
+php artisan migrate --seed
+
+# مشاهده لیست seeder های موجود
+php artisan db:seed --help
 ```
 
 ### سایر Commands
