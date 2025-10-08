@@ -908,6 +908,12 @@ class BaleController extends Controller
         $from = $callbackQuery['from'];
         $data = $callbackQuery['data'] ?? '';
         
+        Log::info('Callback query received', [
+            'callback_query_id' => $callbackQueryId,
+            'from_user_id' => $from['id'],
+            'callback_data' => $data
+        ]);
+        
         // Try to find user, but don't create automatically
         $user = $this->userService->findByBaleChatId($from['id']);
         
@@ -915,21 +921,40 @@ class BaleController extends Controller
         $this->baleApi->answerCallbackQuery($callbackQueryId);
         
         if (!$user) {
+            Log::info('User not found for callback query', [
+                'from_user_id' => $from['id'],
+                'callback_data' => $data
+            ]);
             $this->sendPhoneRequestForNewUser($from['id'], $from);
             return;
         }
         
+        Log::info('Processing callback query for user', [
+            'user_id' => $user->id,
+            'user_role' => $user->role,
+            'callback_data' => $data
+        ]);
+        
         if (str_starts_with($data, 'role_')) {
+            Log::info('Handling role change callback', ['callback_data' => $data]);
             $this->handleRoleChangeCallback($user, $data);
         } elseif (str_starts_with($data, 'confirm_attendance_')) {
+            Log::info('Handling confirm attendance callback', ['callback_data' => $data]);
             $this->handleConfirmAttendanceCallback($user, $data);
         } elseif (str_starts_with($data, 'cancel_attendance_')) {
+            Log::info('Handling cancel attendance callback', ['callback_data' => $data]);
             $this->handleCancelAttendanceCallback($user, $data);
         } elseif ($data === 'back_to_role_change') {
+            Log::info('Handling back to role change callback');
             $this->sessionService->setState($user, SessionService::STATE_ROLE_CHANGE_MODE);
             $message = "شماره تماس بده.";
             $keyboard = app(KeyboardService::class)->getRoleChangeModeKeyboard();
             $this->baleApi->sendMessage($user->bale_chat_id, $message, $keyboard);
+        } else {
+            Log::warning('Unknown callback data', [
+                'callback_data' => $data,
+                'user_id' => $user->id
+            ]);
         }
     }
 
@@ -939,25 +964,77 @@ class BaleController extends Controller
     private function handleRoleChangeCallback(User $user, string $data): void
     {
         if (!$user->isSuperAdmin()) {
+            Log::info('Role change denied - user not super admin', [
+                'user_id' => $user->id,
+                'user_role' => $user->role,
+                'callback_data' => $data
+            ]);
             return;
         }
         
+        Log::info('Processing role change callback', [
+            'user_id' => $user->id,
+            'callback_data' => $data
+        ]);
+        
         $parts = explode('_', $data);
-        $newRole = $parts[1] . '_' . $parts[2]; // admin or super_admin
-        $targetUserId = $parts[3];
+        
+        Log::info('Callback data parts', [
+            'parts' => $parts,
+            'count' => count($parts)
+        ]);
+        
+        // Handle different role formats
+        if (count($parts) >= 4 && $parts[1] === 'super' && $parts[2] === 'admin') {
+            // role_super_admin_{targetUserId}
+            $newRole = 'super_admin';
+            $targetUserId = $parts[3];
+        } elseif (count($parts) >= 3) {
+            // role_user_{targetUserId} or role_admin_{targetUserId}
+            $newRole = $parts[1];
+            $targetUserId = $parts[2];
+        } else {
+            Log::warning('Invalid role change callback data format', [
+                'callback_data' => $data,
+                'parts' => $parts
+            ]);
+            return;
+        }
+        
+        Log::info('Parsed role change data', [
+            'new_role' => $newRole,
+            'target_user_id' => $targetUserId
+        ]);
         
         $targetUser = User::find($targetUserId);
         if (!$targetUser) {
+            Log::warning('Target user not found for role change', [
+                'target_user_id' => $targetUserId,
+                'callback_data' => $data
+            ]);
             return;
         }
         
         $oldRole = $targetUser->role;
+        
+        Log::info('Changing user role', [
+            'target_user_id' => $targetUser->id,
+            'old_role' => $oldRole,
+            'new_role' => $newRole
+        ]);
+        
         $this->userService->changeRole($targetUser, $newRole);
         
         // Clear session
         $this->sessionService->clearSession($user);
         
         $this->messageService->sendRoleChangedMessage($user, $targetUser, $oldRole, $newRole);
+        
+        Log::info('Role change completed successfully', [
+            'target_user_id' => $targetUser->id,
+            'old_role' => $oldRole,
+            'new_role' => $newRole
+        ]);
     }
 
     /**
