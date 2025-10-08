@@ -118,7 +118,13 @@ class BaleController extends Controller
         $from = $message['from'];
         $document = $message['document'];
         
-        $user = $this->userService->findOrCreateByBaleChatId($from['id'], $from);
+        // Try to find user, but don't create automatically
+        $user = $this->userService->findByBaleChatId($from['id']);
+        
+        if (!$user) {
+            $this->sendPhoneRequestForNewUser($from['id'], $from);
+            return;
+        }
         
         // Check if user is in Excel upload mode
         $currentState = $this->sessionService->getState($user);
@@ -348,11 +354,9 @@ class BaleController extends Controller
         $from = $message['from'];
         $contact = $message['contact'];
         
-        $user = $this->userService->findOrCreateByBaleChatId($from['id'], $from);
-        
-        // Update user with contact info
+        // Create or update user based on phone number
         $phoneNumber = $this->userService->normalizePhoneNumber($contact['phone_number']);
-        $this->userService->updatePhoneNumber($user, $phoneNumber);
+        $user = $this->userService->createOrUpdateUserByPhoneNumber($phoneNumber, $from['id'], $from);
         
         // Check if user has access or is admin
         if ($user->event_access_granted || $user->isAdmin()) {
@@ -371,11 +375,23 @@ class BaleController extends Controller
         $from = $message['from'];
         $text = $message['text'];
         
-        $user = $this->userService->findOrCreateByBaleChatId($from['id'], $from);
+        // Try to find user, but don't create automatically
+        $user = $this->userService->findByBaleChatId($from['id']);
         
         // Handle commands
         if (str_starts_with($text, '/')) {
-            $this->handleCommand($user, $text);
+            if ($user) {
+                $this->handleCommand($user, $text);
+            } else {
+                // User doesn't exist, send phone request message
+                $this->sendPhoneRequestForNewUser($from['id'], $from);
+            }
+            return;
+        }
+        
+        // If user doesn't exist, send phone request message
+        if (!$user) {
+            $this->sendPhoneRequestForNewUser($from['id'], $from);
             return;
         }
         
@@ -452,6 +468,31 @@ class BaleController extends Controller
             // Request phone number
             $this->messageService->sendPhoneRequestMessage($user);
         }
+    }
+
+    /**
+     * Send phone request message to new user who doesn't exist in database
+     */
+    private function sendPhoneRequestForNewUser(int $baleChatId, array $userData): void
+    {
+        $message = "👋 سلام! به ربات مدیریت دسترسی رویداد خوش آمدید.\n\n";
+        $message .= "برای استفاده از ربات، لطفاً شماره تماس خود را به اشتراک بگذارید.\n\n";
+        $message .= "📱 برای اشتراک‌گذاری شماره تماس، روی دکمه '📞 اشتراک‌گذاری شماره تماس' کلیک کنید.";
+        
+        $keyboard = [
+            'keyboard' => [
+                [
+                    [
+                        'text' => '📞 اشتراک‌گذاری شماره تماس',
+                        'request_contact' => true
+                    ]
+                ]
+            ],
+            'resize_keyboard' => true,
+            'one_time_keyboard' => true
+        ];
+        
+        $this->baleApi->sendMessage($baleChatId, $message, $keyboard);
     }
 
     /**
@@ -867,10 +908,16 @@ class BaleController extends Controller
         $from = $callbackQuery['from'];
         $data = $callbackQuery['data'] ?? '';
         
-        $user = $this->userService->findOrCreateByBaleChatId($from['id'], $from);
+        // Try to find user, but don't create automatically
+        $user = $this->userService->findByBaleChatId($from['id']);
         
         // Answer callback query first
         $this->baleApi->answerCallbackQuery($callbackQueryId);
+        
+        if (!$user) {
+            $this->sendPhoneRequestForNewUser($from['id'], $from);
+            return;
+        }
         
         if (str_starts_with($data, 'role_')) {
             $this->handleRoleChangeCallback($user, $data);

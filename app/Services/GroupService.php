@@ -52,7 +52,20 @@ class GroupService
             return;
         }
         
-        $user = app(UserService::class)->findOrCreateByBaleChatId($memberData['id'], $memberData);
+        // Only handle users who already exist in our database
+        $user = app(UserService::class)->findByBaleChatId($memberData['id']);
+        
+        if (!$user) {
+            // User doesn't exist in our database, ban them from group
+            $this->baleApi->banChatMember($group->group_id, $memberData['id']);
+            
+            Log::info('Unknown user banned from group', [
+                'bale_chat_id' => $memberData['id'],
+                'group_id' => $group->id,
+                'reason' => 'User not registered in system'
+            ]);
+            return;
+        }
         
         // Create or update user group status
         $userGroupStatus = UserGroupStatus::firstOrCreate(

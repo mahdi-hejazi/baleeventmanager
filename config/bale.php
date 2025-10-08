@@ -12,6 +12,9 @@ return [
         'date' => env('EVENT_DATE', '2025-01-15'),
         'time' => env('EVENT_TIME', '18:00'),
         'description' => env('EVENT_DESCRIPTION', 'همایش تخصصی در زمینه فناوری'),
+        // Google Maps coordinates for event location
+        'latitude' => env('EVENT_LATITUDE', '36.6897222'),
+        'longitude' => env('EVENT_LONGITUDE', '52.5561667'),
     ],
     
     'group' => [

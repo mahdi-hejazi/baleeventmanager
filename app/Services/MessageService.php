@@ -25,6 +25,12 @@ class MessageService
         
         $fullMessage = $welcomeMessage . "\n\n" . $eventInfo;
         
+        // Add Google Maps link
+        $mapsLink = $this->getGoogleMapsLink();
+        if ($mapsLink) {
+            $fullMessage .= "\n\n🗺️ موقعیت مکانی: " . $mapsLink;
+        }
+        
         // Add group invite link if available
         $groupInviteLink = config('bale.group.invite_link');
         if ($groupInviteLink) {
@@ -249,6 +255,23 @@ class MessageService
             ],
             config('messages.event_info')
         );
+    }
+
+    /**
+     * Get Google Maps link for event location
+     */
+    private function getGoogleMapsLink(): ?string
+    {
+        $eventConfig = config('bale.event');
+        $latitude = $eventConfig['latitude'] ?? null;
+        $longitude = $eventConfig['longitude'] ?? null;
+        
+        if ($latitude && $longitude) {
+            // Create Google Maps link with coordinates
+            return "https://www.google.com/maps?q={$latitude},{$longitude}";
+        }
+        
+        return null;
     }
 
     /**

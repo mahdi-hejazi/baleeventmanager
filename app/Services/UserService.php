@@ -8,7 +8,15 @@ use Illuminate\Support\Facades\Log;
 class UserService
 {
     /**
-     * Find or create user by bale chat id
+     * Find user by bale chat id (no automatic creation)
+     */
+    public function findByBaleChatId(int $baleChatId): ?User
+    {
+        return User::where('bale_chat_id', $baleChatId)->first();
+    }
+
+    /**
+     * Find or create user by bale chat id (only for specific cases like group management)
      */
     public function findOrCreateByBaleChatId(int $baleChatId, array $userData = []): User
     {
@@ -59,6 +67,59 @@ class UserService
             'user_id' => $user->id,
             'phone_number' => $phoneNumber
         ]);
+        
+        return $user;
+    }
+
+    /**
+     * Create or update user when phone number is shared
+     * If user with phone number exists, update their bale_chat_id
+     * If not, create new user
+     */
+    public function createOrUpdateUserByPhoneNumber(string $phoneNumber, int $baleChatId, array $userData = []): User
+    {
+        // First, try to find user by phone number
+        $user = $this->findByPhoneNumber($phoneNumber);
+        
+        if ($user) {
+            // User exists, update their bale_chat_id and other fields if they are null
+            $updateData = ['bale_chat_id' => $baleChatId];
+            
+            if (is_null($user->username) && isset($userData['username'])) {
+                $updateData['username'] = $userData['username'];
+            }
+            if (is_null($user->first_name) && isset($userData['first_name'])) {
+                $updateData['first_name'] = $userData['first_name'];
+            }
+            if (is_null($user->last_name) && isset($userData['last_name'])) {
+                $updateData['last_name'] = $userData['last_name'];
+            }
+            
+            $user->update($updateData);
+            
+            Log::info('Existing user updated with bale_chat_id', [
+                'user_id' => $user->id,
+                'phone_number' => $phoneNumber,
+                'bale_chat_id' => $baleChatId,
+                'updated_fields' => array_keys($updateData)
+            ]);
+        } else {
+            // User doesn't exist, create new user
+            $user = User::create([
+                'bale_chat_id' => $baleChatId,
+                'phone_number' => $phoneNumber,
+                'username' => $userData['username'] ?? null,
+                'first_name' => $userData['first_name'] ?? null,
+                'last_name' => $userData['last_name'] ?? null,
+                'event_access_granted' => false,
+            ]);
+            
+            Log::info('New user created with phone number', [
+                'user_id' => $user->id,
+                'phone_number' => $phoneNumber,
+                'bale_chat_id' => $baleChatId
+            ]);
+        }
         
         return $user;
     }
