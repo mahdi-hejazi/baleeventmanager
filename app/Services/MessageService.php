@@ -171,8 +171,11 @@ class MessageService
      */
     public function sendAttendanceRegisteredMessage(User $admin, User $targetUser): void
     {
-        $message = config('messages.attendance_registered') . "\n\n";
+        $message = "✅ احراز ورود با موفقیت انجام شد!\n\n";
         $message .= $this->getUserInfoMessage($targetUser);
+        $message .= "\n\n⏰ زمان احراز: " . now()->format('Y-m-d H:i:s');
+        $message .= "\n👤 احرازکننده: " . $admin->full_name;
+        $message .= "\n\nبرای احراز شماره بعدی، شماره تماس یا کد ملی را وارد کنید:";
         
         $keyboard = $this->keyboardService->getVerificationModeKeyboard();
         

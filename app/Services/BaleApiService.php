@@ -117,6 +117,18 @@ class BaleApiService
     }
 
     /**
+     * Get file information
+     */
+    public function getFile(string $fileId): array
+    {
+        $data = [
+            'file_id' => $fileId,
+        ];
+
+        return $this->makeRequest('getFile', $data);
+    }
+
+    /**
      * Create chat invite link
      */
     public function createChatInviteLink(int $chatId, int $expireDate = null, int $memberLimit = null): array
@@ -164,15 +176,37 @@ class BaleApiService
         try {
             $url = "{$this->apiUrl}{$this->botToken}/{$method}";
             
-            $response = Http::timeout(30)->post($url, $data);
+            Log::info('Making Bale API Request', [
+                'method' => $method,
+                'url' => $url,
+                'data' => $data
+            ]);
+            
+            // Configure HTTP client with SSL options
+            $sslConfig = config('ssl');
+            $httpClient = Http::timeout(30)
+                ->withOptions([
+                    'verify' => $sslConfig['verify_peer'],
+                    'curl' => $sslConfig['curl_options']
+                ]);
+            
+            $response = $httpClient->post($url, $data);
             
             $result = $response->json();
+            
+            Log::info('Bale API Request Successful', [
+                'method' => $method,
+                'url' => $url,
+                'response_ok' => $result['ok'] ?? false
+            ]);
             
             if (!$result['ok']) {
                 Log::error('Bale API Error', [
                     'method' => $method,
                     'data' => $data,
-                    'error' => $result['description'] ?? 'Unknown error'
+                    'error' => $result['description'] ?? 'Unknown error',
+                    'url' => $url,
+                    'response' => $result
                 ]);
             }
             
@@ -181,7 +215,8 @@ class BaleApiService
             Log::error('Bale API Request Failed', [
                 'method' => $method,
                 'data' => $data,
-                'error' => $e->getMessage()
+                'error' => $e->getMessage(),
+                'url' => $url
             ]);
             
             return ['ok' => false, 'description' => $e->getMessage()];

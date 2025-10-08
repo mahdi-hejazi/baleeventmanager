@@ -79,67 +79,7 @@ class KeyboardService
         ];
     }
 
-    /**
-     * Get verification mode keyboard
-     */
-    public function getVerificationModeKeyboard(): array
-    {
-        return [
-            'keyboard' => [
-                [
-                    ['text' => '🏠 برگشت به خانه']
-                ]
-            ],
-            'resize_keyboard' => true,
-            'one_time_keyboard' => false
-        ];
-    }
 
-    /**
-     * Get Excel upload confirmation keyboard
-     */
-    public function getExcelConfirmationKeyboard(): array
-    {
-        return [
-            'keyboard' => [
-                [
-                    ['text' => '✅ بله، آپدیت کن'],
-                    ['text' => '❌ لغو']
-                ]
-            ],
-            'resize_keyboard' => true,
-            'one_time_keyboard' => true
-        ];
-    }
-
-    /**
-     * Get role selection inline keyboard
-     */
-    public function getRoleSelectionKeyboard(int $userId): array
-    {
-        return [
-            'inline_keyboard' => [
-                [
-                    [
-                        'text' => '👤 کاربر عادی',
-                        'callback_data' => "role_user_{$userId}"
-                    ]
-                ],
-                [
-                    [
-                        'text' => '👨‍💼 ادمین',
-                        'callback_data' => "role_admin_{$userId}"
-                    ]
-                ],
-                [
-                    [
-                        'text' => '👑 سوپر ادمین',
-                        'callback_data' => "role_super_admin_{$userId}"
-                    ]
-                ]
-            ]
-        ];
-    }
 
     /**
      * Get attendance verification keyboard
@@ -196,6 +136,121 @@ class KeyboardService
     }
 
     /**
+     * Get verification mode keyboard
+     */
+    public function getVerificationModeKeyboard(): array
+    {
+        return [
+            'keyboard' => [
+                [
+                    ['text' => '🔙 بازگشت']
+                ]
+            ],
+            'resize_keyboard' => true
+        ];
+    }
+
+    /**
+     * Get role change mode keyboard
+     */
+    public function getRoleChangeModeKeyboard(): array
+    {
+        return [
+            'keyboard' => [
+                [
+                    ['text' => '🔙 بازگشت']
+                ]
+            ],
+            'resize_keyboard' => true
+        ];
+    }
+
+    /**
+     * Get Excel upload mode keyboard
+     */
+    public function getExcelUploadModeKeyboard(): array
+    {
+        return [
+            'keyboard' => [
+                [
+                    ['text' => '🔙 بازگشت']
+                ]
+            ],
+            'resize_keyboard' => true
+        ];
+    }
+
+    /**
+     * Get Excel confirmation keyboard
+     */
+    public function getExcelConfirmationKeyboard(): array
+    {
+        return [
+            'keyboard' => [
+                [
+                    ['text' => '✅ بله، آپدیت کن'],
+                    ['text' => '❌ لغو']
+                ]
+            ],
+            'resize_keyboard' => true
+        ];
+    }
+
+    /**
+     * Get user verification keyboard (for attendance)
+     */
+    public function getUserVerificationKeyboard(int $userId): array
+    {
+        return [
+            'inline_keyboard' => [
+                [
+                    [
+                        'text' => '✅ تأیید ورود',
+                        'callback_data' => 'confirm_attendance_' . $userId
+                    ],
+                    [
+                        'text' => '❌ لغو',
+                        'callback_data' => 'cancel_attendance_' . $userId
+                    ]
+                ]
+            ]
+        ];
+    }
+
+    /**
+     * Get role selection keyboard
+     */
+    public function getRoleSelectionKeyboard(int $targetUserId): array
+    {
+        return [
+            'inline_keyboard' => [
+                [
+                    [
+                        'text' => '👤 کاربر عادی',
+                        'callback_data' => 'role_user_' . $targetUserId
+                    ],
+                    [
+                        'text' => '👨‍💼 ادمین',
+                        'callback_data' => 'role_admin_' . $targetUserId
+                    ]
+                ],
+                [
+                    [
+                        'text' => '👑 سوپر ادمین',
+                        'callback_data' => 'role_super_admin_' . $targetUserId
+                    ]
+                ],
+                [
+                    [
+                        'text' => '🔙 بازگشت',
+                        'callback_data' => 'back_to_role_change'
+                    ]
+                ]
+            ]
+        ];
+    }
+
+    /**
      * Remove keyboard
      */
     public function removeKeyboard(): array
@@ -205,3 +260,5 @@ class KeyboardService
         ];
     }
 }
+
+

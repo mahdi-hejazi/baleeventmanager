@@ -12,7 +12,9 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->validateCsrfTokens(except: [
-            '/webhook/bale110rdgcxr3'
+            'bale.webhook',
+            '/webhook/bale/104126483:hKdbSV6_tfj_oHHRKcAmlD6xSmyx7UovMF8',
+            '/webhook/bale/1634375749:CEiScwF7gKQDzUpGGJS-WTYOG_9Zwcz4SDU',
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

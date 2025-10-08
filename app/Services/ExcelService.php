@@ -27,6 +27,14 @@ class ExcelService
             $worksheet = $spreadsheet->getActiveSheet();
             $rows = $worksheet->toArray();
             
+            if (count($rows) < 2) {
+                throw new \Exception('فایل باید حداقل یک ردیف داده داشته باشد');
+            }
+            
+            // Get header row and find column indices
+            $headerRow = $rows[0];
+            $columnIndices = $this->findColumnIndices($headerRow);
+            
             // Skip header row
             $dataRows = array_slice($rows, 1);
             
@@ -45,13 +53,29 @@ class ExcelService
                 ->toArray();
             
             $newUsersWithAccess = [];
+            $emptyRowsCount = 0;
+            $processedRowsCount = 0;
             
             foreach ($dataRows as $index => $row) {
                 try {
-                    $phoneNumber = $this->userService->normalizePhoneNumber($row[1] ?? '');
+                    // Skip empty rows (rows where all cells are empty)
+                    if ($this->isRowEmpty($row)) {
+                        $emptyRowsCount++;
+                        continue;
+                    }
+                    
+                    $processedRowsCount++;
+                    
+                    // Extract data based on column indices
+                    $name = $row[$columnIndices['name']] ?? '';
+                    $phone = $row[$columnIndices['phone']] ?? '';
+                    $nationalCode = $row[$columnIndices['national_code']] ?? '';
+                    $city = $row[$columnIndices['city']] ?? '';
+                    
+                    $phoneNumber = $this->userService->normalizePhoneNumber($phone);
                     
                     if (empty($phoneNumber) || !$this->userService->validatePhoneNumber($phoneNumber)) {
-                        $results['errors'][] = "Row " . ($index + 2) . ": Invalid phone number";
+                        $results['errors'][] = "ردیف " . ($index + 2) . ": شماره تماس نامعتبر - " . $phone;
                         continue;
                     }
                     
@@ -63,9 +87,9 @@ class ExcelService
                         // Create new user
                         $user = User::create([
                             'phone_number' => $phoneNumber,
-                            'first_name' => $row[0] ?? null, // نام
-                            'national_code' => $row[2] ?? null, // کد ملی
-                            'city' => $row[3] ?? null, // شهر
+                            'first_name' => $name ?: null,
+                            'national_code' => $nationalCode ?: null,
+                            'city' => $city ?: null,
                             'event_access_granted' => true,
                         ]);
                         
@@ -86,9 +110,9 @@ class ExcelService
                         $oldAccess = $user->event_access_granted;
                         
                         $user->update([
-                            'first_name' => $row[0] ?? $user->first_name,
-                            'national_code' => $row[2] ?? $user->national_code,
-                            'city' => $row[3] ?? $user->city,
+                            'first_name' => $name ?: $user->first_name,
+                            'national_code' => $nationalCode ?: $user->national_code,
+                            'city' => $city ?: $user->city,
                             'event_access_granted' => true,
                         ]);
                         
@@ -109,7 +133,7 @@ class ExcelService
                     $results['processed']++;
                     
                 } catch (\Exception $e) {
-                    $results['errors'][] = "Row " . ($index + 2) . ": " . $e->getMessage();
+                    $results['errors'][] = "ردیف " . ($index + 2) . ": " . $e->getMessage();
                     Log::error('Excel processing error', [
                         'row' => $index + 2,
                         'error' => $e->getMessage()
@@ -135,7 +159,10 @@ class ExcelService
             
             Log::info('Excel processing completed', [
                 'uploaded_by' => $uploadedBy->id,
-                'results' => $results
+                'results' => $results,
+                'empty_rows_skipped' => $emptyRowsCount,
+                'processed_rows' => $processedRowsCount,
+                'total_rows' => count($dataRows)
             ]);
             
             return $results;
@@ -199,6 +226,48 @@ class ExcelService
     }
 
     /**
+     * Find column indices based on header row
+     */
+    private function findColumnIndices(array $headerRow): array
+    {
+        $indices = [
+            'name' => null,
+            'phone' => null,
+            'national_code' => null,
+            'city' => null
+        ];
+        
+        $foundColumns = [];
+        
+        foreach ($headerRow as $index => $header) {
+            $header = strtolower(trim($header));
+            
+            // Check for name column
+            if (in_array($header, ['name', 'نام', 'full_name', 'first_name'])) {
+                $indices['name'] = $index;
+                $foundColumns[] = 'نام';
+            }
+            // Check for phone column
+            elseif (in_array($header, ['phone', 'شماره تماس', 'phone_number', 'mobile', 'موبایل'])) {
+                $indices['phone'] = $index;
+                $foundColumns[] = 'شماره تماس';
+            }
+            // Check for national code column
+            elseif (in_array($header, ['national_code', 'کد ملی', 'کدملی', 'national_id', 'id_number'])) {
+                $indices['national_code'] = $index;
+                $foundColumns[] = 'کد ملی';
+            }
+            // Check for city column
+            elseif (in_array($header, ['city', 'شهر', 'location', 'address'])) {
+                $indices['city'] = $index;
+                $foundColumns[] = 'شهر';
+            }
+        }
+        
+        return $indices;
+    }
+
+    /**
      * Validate Excel file format
      */
     public function validateExcelFile(string $filePath): array
@@ -215,39 +284,154 @@ class ExcelService
                 return $errors;
             }
             
-            // Check header row
-            $header = $rows[0];
-            $expectedHeaders = ['نام', 'شماره تماس', 'کد ملی', 'شهر'];
+            // Check header row and find column indices
+            $headerRow = $rows[0];
+            $columnIndices = $this->findColumnIndices($headerRow);
             
-            foreach ($expectedHeaders as $index => $expectedHeader) {
-                if (!isset($header[$index]) || trim($header[$index]) !== $expectedHeader) {
-                    $errors[] = "ستون " . ($index + 1) . " باید '{$expectedHeader}' باشد";
+            // Check for missing required columns
+            $missingColumns = [];
+            $foundColumns = [];
+            
+            if ($columnIndices['phone'] === null) {
+                $missingColumns[] = 'شماره تماس';
+            } else {
+                $foundColumns[] = 'شماره تماس';
+            }
+            
+            if ($columnIndices['name'] !== null) {
+                $foundColumns[] = 'نام';
+            }
+            
+            if ($columnIndices['national_code'] !== null) {
+                $foundColumns[] = 'کد ملی';
+            }
+            
+            if ($columnIndices['city'] !== null) {
+                $foundColumns[] = 'شهر';
+            }
+            
+            if (!empty($missingColumns)) {
+                $errors[] = 'ستون‌های ' . implode(' و ', $missingColumns) . ' وجود ندارد.';
+                
+                if (!empty($foundColumns)) {
+                    $errors[] = 'ستون‌های یافت شده: ' . implode('، ', $foundColumns);
                 }
+                
+                $errors[] = 'لطفاً مطمئن شوید که ستون‌های زیر در فایل Excel موجود است:';
+                $errors[] = '• شماره تماس (phone, شماره تماس, phone_number, mobile, موبایل)';
+                $errors[] = '• نام (اختیاری: name, نام, full_name, first_name)';
+                $errors[] = '• کد ملی (اختیاری: national_code, کد ملی, کدملی, national_id, id_number)';
+                $errors[] = '• شهر (اختیاری: city, شهر, location, address)';
+                return $errors;
             }
             
             // Check data rows
             $dataRows = array_slice($rows, 1);
+            $emptyRowsCount = 0;
+            $processedRowsCount = 0;
+            
             foreach ($dataRows as $index => $row) {
                 $rowNumber = $index + 2;
                 
-                if (empty($row[0])) {
-                    $errors[] = "ردیف {$rowNumber}: نام نمی‌تواند خالی باشد";
+                // Skip empty rows (rows where all cells are empty)
+                if ($this->isRowEmpty($row)) {
+                    $emptyRowsCount++;
+                    continue;
                 }
                 
-                if (empty($row[1])) {
-                    $errors[] = "ردیف {$rowNumber}: شماره تماس نمی‌تواند خالی باشد";
-                } else {
-                    $phoneNumber = $this->userService->normalizePhoneNumber($row[1]);
-                    if (!$this->userService->validatePhoneNumber($phoneNumber)) {
-                        $errors[] = "ردیف {$rowNumber}: شماره تماس نامعتبر است";
+                $processedRowsCount++;
+                
+                // Check phone number (required)
+                if ($columnIndices['phone'] !== null) {
+                    $phone = $row[$columnIndices['phone']] ?? '';
+                    if (empty($phone)) {
+                        $errors[] = "ردیف {$rowNumber}: شماره تماس نمی‌تواند خالی باشد";
+                    } else {
+                        $phoneNumber = $this->userService->normalizePhoneNumber($phone);
+                        if (!$this->userService->validatePhoneNumber($phoneNumber)) {
+                            $errors[] = "ردیف {$rowNumber}: شماره تماس نامعتبر است - " . $phone;
+                        }
+                    }
+                }
+                
+                // Check name (optional but recommended)
+                if ($columnIndices['name'] !== null) {
+                    $name = $row[$columnIndices['name']] ?? '';
+                    if (empty($name)) {
+                        $errors[] = "ردیف {$rowNumber}: نام خالی است (اختیاری)";
                     }
                 }
             }
+            
+            // Log validation statistics
+            Log::info('Excel file validation completed', [
+                'total_rows' => count($dataRows),
+                'processed_rows' => $processedRowsCount,
+                'empty_rows_skipped' => $emptyRowsCount,
+                'validation_errors' => count($errors)
+            ]);
             
         } catch (\Exception $e) {
             $errors[] = 'خطا در خواندن فایل: ' . $e->getMessage();
         }
         
         return $errors;
+    }
+
+    /**
+     * Check if a row is empty (all cells are empty or null)
+     */
+    private function isRowEmpty(array $row): bool
+    {
+        foreach ($row as $cell) {
+            if (!empty(trim($cell))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Send detailed error report to user
+     */
+    public function sendErrorReportToUser(User $user, array $errors, string $fileName = ''): void
+    {
+        if (empty($errors)) {
+            return;
+        }
+
+        $message = "❌ گزارش خطاهای فایل Excel\n\n";
+        
+        if ($fileName) {
+            $message .= "📁 فایل: " . $fileName . "\n\n";
+        }
+        
+        $message .= "🔍 خطاهای یافت شده:\n\n";
+        
+        // Limit errors to prevent message being too long
+        $maxErrors = 10;
+        $errorsToShow = array_slice($errors, 0, $maxErrors);
+        
+        foreach ($errorsToShow as $index => $error) {
+            $message .= ($index + 1) . ". " . $error . "\n";
+        }
+        
+        if (count($errors) > $maxErrors) {
+            $message .= "\n... و " . (count($errors) - $maxErrors) . " خطای دیگر\n";
+        }
+        
+        $message .= "\n💡 راهنمایی:\n";
+        $message .= "• شماره تماس باید با فرمت 09xxxxxxxxx باشد\n";
+        $message .= "• ستون شماره تماس الزامی است\n";
+        $message .= "• نام، کد ملی و شهر اختیاری هستند\n";
+        $message .= "• فایل را اصلاح کرده و دوباره ارسال کنید";
+        
+        $this->baleApi->sendMessage($user->bale_chat_id, $message);
+        
+        Log::info('Excel error report sent to user', [
+            'user_id' => $user->id,
+            'error_count' => count($errors),
+            'file_name' => $fileName
+        ]);
     }
 }

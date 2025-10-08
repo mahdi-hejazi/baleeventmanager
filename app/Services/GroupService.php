@@ -66,8 +66,8 @@ class GroupService
             ]
         );
         
-        // Check access and ban if necessary
-        if (!$user->event_access_granted) {
+        // Check access and ban if necessary (admins are always allowed)
+        if (!$user->event_access_granted && !$user->isAdmin()) {
             $this->banUserFromGroup($group, $user, 'No event access granted');
         } else {
             $userGroupStatus->update([
@@ -191,10 +191,10 @@ class GroupService
                 ->where('group_id', $group->id)
                 ->first();
                 
-            if (!$user->event_access_granted && $userGroupStatus && $userGroupStatus->isMember()) {
-                // User lost access, ban them
+            if (!$user->event_access_granted && !$user->isAdmin() && $userGroupStatus && $userGroupStatus->isMember()) {
+                // User lost access, ban them (but not admins)
                 $this->banUserFromGroup($group, $user, 'Access revoked');
-            } elseif ($user->event_access_granted && $userGroupStatus && $userGroupStatus->isBanned()) {
+            } elseif (($user->event_access_granted || $user->isAdmin()) && $userGroupStatus && $userGroupStatus->isBanned()) {
                 // User gained access, unban them
                 $this->unbanUserFromGroup($group, $user);
             }

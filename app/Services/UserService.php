@@ -161,8 +161,8 @@ class UserService
         // Remove any non-digit characters
         $phoneNumber = preg_replace('/\D/', '', $phoneNumber);
         
-        // Check if it's 11 digits and starts with 09
-        return preg_match('/^09\d{9}$/', $phoneNumber);
+        // Check if it's 11 digits and starts with 09, or 12 digits and starts with 98
+        return preg_match('/^09\d{9}$/', $phoneNumber) || preg_match('/^98\d{10}$/', $phoneNumber);
     }
 
     /**
@@ -185,9 +185,13 @@ class UserService
         // Remove any non-digit characters
         $phoneNumber = preg_replace('/\D/', '', $phoneNumber);
         
-        // If it starts with 9, add 0
-        if (preg_match('/^9\d{9}$/', $phoneNumber)) {
-            $phoneNumber = '0' . $phoneNumber;
+        // If it starts with 09, convert to 98 format (remove 0, add 98)
+        if (preg_match('/^09\d{9}$/', $phoneNumber)) {
+            $phoneNumber = '98' . substr($phoneNumber, 1);
+        }
+        // If it starts with 9 (without 0), add 98
+        elseif (preg_match('/^9\d{9}$/', $phoneNumber)) {
+            $phoneNumber = '98' . $phoneNumber;
         }
         
         return $phoneNumber;
