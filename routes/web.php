@@ -5,7 +5,7 @@ use App\Http\Controllers\BaleController;
 use Illuminate\Support\Facades\Route;
 
 // Bale Bot Webhook
-Route::post('/webhook/bale', [BaleController::class, 'webhook']);
+Route::post('/webhook/bale110rdgcxr3', [BaleController::class, 'webhook']);
 
 // Admin API Routes
 Route::prefix('api/admin')->group(function () {
