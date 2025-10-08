@@ -606,14 +606,15 @@ class BaleController extends Controller
                 
             case '📈 وضعیت کل':
                 if ($user->isSuperAdmin()) {
-                     // TODO: Remove this condition after payment is received
-                    $this->baleApi->sendMessage($user->bale_chat_id, 'به زودی...');
-    
-                    
-                    // Original functionality (commented out temporarily)
-                    // $stats = $this->userService->getSystemStats();
-                    // $this->messageService->sendSystemStatusMessage($user, $stats);
-                 }
+                    $stats = $this->userService->getSystemStats();
+                    $this->messageService->sendUserDataExport($user, $stats);
+                }
+                break;
+                
+            case '📋 خروجی Excel':
+                if ($user->isSuperAdmin()) {
+                    $this->handleExcelExport($user);
+                }
                 break;
                 
             case '✅ احراز ورود':
@@ -1197,6 +1198,15 @@ class BaleController extends Controller
             $keyboard = $this->getKeyboardForUser($user);
             $this->baleApi->sendMessage($user->bale_chat_id, $message, $keyboard);
         }
+    }
+
+    /**
+     * Handle Excel export request
+     */
+    private function handleExcelExport(User $user): void
+    {
+        $stats = $this->userService->getSystemStats();
+        $this->messageService->sendUserDataExport($user, $stats);
     }
 
     /**

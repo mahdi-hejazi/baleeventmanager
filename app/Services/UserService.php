@@ -204,6 +204,16 @@ class UserService
     }
 
     /**
+     * Get detailed user data for Excel export
+     */
+    public function getUsersForExcelExport(): \Illuminate\Database\Eloquent\Collection
+    {
+        return User::with(['attendVerifiedBy', 'groupStatuses.group'])
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
      * Get admin users
      */
     public function getAdminUsers(): \Illuminate\Database\Eloquent\Collection

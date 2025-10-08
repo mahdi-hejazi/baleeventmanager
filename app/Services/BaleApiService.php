@@ -222,4 +222,117 @@ class BaleApiService
             return ['ok' => false, 'description' => $e->getMessage()];
         }
     }
+
+    /**
+     * Send document to chat
+     */
+    public function sendDocument(int $chatId, string $filePath, ?string $caption = null, ?array $replyMarkup = null): array
+    {
+        // Get file info
+        $fileName = basename($filePath);
+        $mimeType = mime_content_type($filePath);
+        
+        // Create CURLFile with proper parameters
+        $curlFile = new \CURLFile($filePath, $mimeType, $fileName);
+        
+        $data = [
+            'chat_id' => $chatId,
+            'document' => $curlFile,
+        ];
+
+        if ($caption) {
+            $data['caption'] = $caption;
+        }
+
+        if ($replyMarkup) {
+            $data['reply_markup'] = json_encode($replyMarkup);
+        }
+
+        Log::info('Sending document via Bale API', [
+            'chat_id' => $chatId,
+            'file_path' => $filePath,
+            'file_name' => $fileName,
+            'mime_type' => $mimeType,
+            'has_caption' => !is_null($caption),
+            'caption_length' => $caption ? strlen($caption) : 0
+        ]);
+
+        return $this->makeFileUploadRequest('sendDocument', $data);
+    }
+
+    /**
+     * Make HTTP request with file upload to Bale API
+     */
+    private function makeFileUploadRequest(string $method, array $data): array
+    {
+        try {
+            $url = "{$this->apiUrl}{$this->botToken}/{$method}";
+            
+            Log::info('Making Bale API File Upload Request', [
+                'method' => $method,
+                'url' => $url,
+                'data_keys' => array_keys($data)
+            ]);
+            
+            // Use cURL for file uploads
+            $sslConfig = config('ssl');
+            $ch = curl_init();
+            curl_setopt($ch, CURLOPT_URL, $url);
+            curl_setopt($ch, CURLOPT_POST, true);
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $data);
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+            
+            // Apply SSL configuration
+            foreach ($sslConfig['curl_options'] as $option => $value) {
+                curl_setopt($ch, $option, $value);
+            }
+            
+            $response = curl_exec($ch);
+            $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $curlError = curl_error($ch);
+            curl_close($ch);
+            
+            if ($response === false || $httpCode !== 200) {
+                Log::error('Bale API File Upload Request Failed', [
+                    'method' => $method,
+                    'url' => $url,
+                    'http_code' => $httpCode,
+                    'curl_error' => $curlError
+                ]);
+                
+                return ['ok' => false, 'description' => $curlError ?: "HTTP Code: {$httpCode}"];
+            }
+            
+            $result = json_decode($response, true);
+            
+            Log::info('Bale API File Upload Request Successful', [
+                'method' => $method,
+                'url' => $url,
+                'response_ok' => $result['ok'] ?? false
+            ]);
+            
+            if (!$result['ok']) {
+                Log::error('Bale API File Upload Error', [
+                    'method' => $method,
+                    'data_keys' => array_keys($data),
+                    'error' => $result['description'] ?? 'Unknown error',
+                    'url' => $url,
+                    'response' => $result
+                ]);
+            }
+            
+            return $result;
+            
+        } catch (\Exception $e) {
+            Log::error('Bale API File Upload Request Exception', [
+                'method' => $method,
+                'data_keys' => array_keys($data),
+                'error' => $e->getMessage(),
+                'url' => $url
+            ]);
+            
+            return ['ok' => false, 'description' => $e->getMessage()];
+        }
+    }
 }

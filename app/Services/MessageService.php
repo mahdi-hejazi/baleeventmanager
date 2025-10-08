@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use Illuminate\Support\Facades\Log;
 
 class MessageService
 {
@@ -217,6 +218,64 @@ class MessageService
         $keyboard = $this->keyboardService->getKeyboardForUser($user);
         
         $this->baleApi->sendMessage($user->bale_chat_id, $message, $keyboard);
+    }
+
+    /**
+     * Send user data Excel export
+     */
+    public function sendUserDataExport(User $user, array $stats): void
+    {
+        try {
+            // Get user data for export
+            $userService = app(\App\Services\UserService::class);
+            $users = $userService->getUsersForExcelExport();
+            
+            // Create Excel file
+            $excelService = app(\App\Services\ExcelService::class);
+            $filePath = $excelService->createUserDataExport($users);
+            
+            // Send Excel file
+            $caption = "📊 گزارش کامل کاربران\n\n";
+            $caption .= "📈 آمار کلی:\n";
+            $caption .= "• کل کاربران: " . $stats['total_users'] . "\n";
+            $caption .= "• کاربران ثبت‌نام شده: " . $stats['registered_users'] . "\n";
+            $caption .= "• کاربران حاضر: " . $stats['attended_users'] . "\n";
+            $caption .= "• سوپر ادمین‌ها: " . $stats['super_admins'] . "\n";
+            $caption .= "• ادمین‌ها: " . $stats['admins'] . "\n\n";
+            $caption .= "📁 فایل شامل اطلاعات کامل کاربران، زمان حضور، احرازکننده و گروه‌های عضو است.";
+            
+            $result = $this->baleApi->sendDocument($user->bale_chat_id, $filePath, $caption);
+            
+            if ($result['ok']) {
+                Log::info('User data export sent successfully', [
+                    'user_id' => $user->id,
+                    'file_path' => $filePath,
+                    'user_count' => count($users)
+                ]);
+            } else {
+                Log::error('Failed to send user data export', [
+                    'user_id' => $user->id,
+                    'file_path' => $filePath,
+                    'error' => $result['description'] ?? 'Unknown error'
+                ]);
+                
+                // Send error message
+                $this->baleApi->sendMessage($user->bale_chat_id, '❌ خطا در ارسال فایل Excel: ' . ($result['description'] ?? 'خطای نامشخص'));
+            }
+            
+            // Clean up file
+            if (file_exists($filePath)) {
+                unlink($filePath);
+            }
+            
+        } catch (\Exception $e) {
+            Log::error('Error creating user data export', [
+                'user_id' => $user->id,
+                'error' => $e->getMessage()
+            ]);
+            
+            $this->baleApi->sendMessage($user->bale_chat_id, '❌ خطا در ایجاد فایل Excel: ' . $e->getMessage());
+        }
     }
 
     /**
