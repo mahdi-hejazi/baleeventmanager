@@ -45,23 +45,46 @@ class GroupService
      */
     public function handleNewChatMember(int $baleGroupId, array $memberData): void
     {
+        Log::info('Handling new chat member', [
+            'bale_group_id' => $baleGroupId,
+            'member_data' => $memberData,
+            'bot_id' => config('bale.bot_id')
+        ]);
+        
         $group = $this->findOrCreateGroup($baleGroupId);
         
         // Skip if it's the bot itself
-        if ($memberData['is_bot'] && $memberData['id'] == config('bale.bot_id')) {
+        if (isset($memberData['is_bot']) && $memberData['is_bot'] && $memberData['id'] == config('bale.bot_id')) {
+            Log::info('Skipping bot itself', [
+                'member_id' => $memberData['id'],
+                'bot_id' => config('bale.bot_id')
+            ]);
             return;
         }
         
         // Only handle users who already exist in our database
         $user = app(UserService::class)->findByBaleChatId($memberData['id']);
         
+        Log::info('User lookup result', [
+            'member_id' => $memberData['id'],
+            'user_found' => !is_null($user),
+            'user_id' => $user ? $user->id : null
+        ]);
+        
         if (!$user) {
             // User doesn't exist in our database, ban them from group
-            $this->baleApi->banChatMember($group->group_id, $memberData['id']);
+            Log::info('Banning unknown user', [
+                'bale_chat_id' => $memberData['id'],
+                'group_id' => $group->id,
+                'group_bale_id' => $group->group_id
+            ]);
+            
+            $result = $this->baleApi->banChatMember($group->group_id, $memberData['id']);
             
             Log::info('Unknown user banned from group', [
                 'bale_chat_id' => $memberData['id'],
                 'group_id' => $group->id,
+                'ban_result' => $result,
                 'reason' => 'User not registered in system'
             ]);
             return;
@@ -79,8 +102,22 @@ class GroupService
             ]
         );
         
+        Log::info('User group status created/updated', [
+            'user_id' => $user->id,
+            'group_id' => $group->id,
+            'status' => $userGroupStatus->status,
+            'event_access_granted' => $user->event_access_granted,
+            'is_admin' => $user->isAdmin()
+        ]);
+        
         // Check access and ban if necessary (admins are always allowed)
         if (!$user->event_access_granted && !$user->isAdmin()) {
+            Log::info('User has no access, banning', [
+                'user_id' => $user->id,
+                'group_id' => $group->id,
+                'event_access_granted' => $user->event_access_granted,
+                'is_admin' => $user->isAdmin()
+            ]);
             $this->banUserFromGroup($group, $user, 'No event access granted');
         } else {
             $userGroupStatus->update([
@@ -90,7 +127,9 @@ class GroupService
             
             Log::info('User allowed in group', [
                 'user_id' => $user->id,
-                'group_id' => $group->id
+                'group_id' => $group->id,
+                'event_access_granted' => $user->event_access_granted,
+                'is_admin' => $user->isAdmin()
             ]);
         }
     }

@@ -75,13 +75,73 @@ class BaleController extends Controller
         $chatId = $message['chat']['id'];
         $from = $message['from'] ?? null;
         
+        // Log full message for debugging
+        Log::info('Message received', [
+            'chat_id' => $chatId,
+            'message_type' => 'message',
+            'has_from' => !is_null($from),
+            'has_new_chat_members' => isset($message['new_chat_members']),
+            'has_left_chat_member' => isset($message['left_chat_member']),
+            'has_my_chat_member' => isset($message['my_chat_member']),
+            'has_chat_member' => isset($message['chat_member']),
+            'has_contact' => isset($message['contact']),
+            'has_document' => isset($message['document']),
+            'has_text' => isset($message['text']),
+            'message_keys' => array_keys($message)
+        ]);
+        
         if (!$from) {
+            Log::warning('Message without from field', ['message' => $message]);
             return;
         }
         
         // Handle new chat members (group management)
         if (isset($message['new_chat_members'])) {
-            $this->groupService->handleNewChatMember($chatId, $message['new_chat_members']);
+            Log::info('Processing new chat members', [
+                'chat_id' => $chatId,
+                'members_count' => count($message['new_chat_members']),
+                'members' => $message['new_chat_members']
+            ]);
+            
+            foreach ($message['new_chat_members'] as $member) {
+                $this->groupService->handleNewChatMember($chatId, $member);
+            }
+            return;
+        }
+        
+        // Handle my_chat_member (when bot is added to group)
+        if (isset($message['my_chat_member'])) {
+            Log::info('Processing my_chat_member', [
+                'chat_id' => $chatId,
+                'my_chat_member' => $message['my_chat_member']
+            ]);
+            
+            $memberData = $message['my_chat_member'];
+            if ($memberData['new_chat_member']['status'] === 'member') {
+                // Bot was added to group
+                $this->groupService->handleNewChatMember($chatId, $memberData['new_chat_member']);
+            }
+            return;
+        }
+        
+        // Handle chat_member (when any member status changes)
+        if (isset($message['chat_member'])) {
+            Log::info('Processing chat_member', [
+                'chat_id' => $chatId,
+                'chat_member' => $message['chat_member']
+            ]);
+            
+            $memberData = $message['chat_member'];
+            $oldStatus = $memberData['old_chat_member']['status'] ?? null;
+            $newStatus = $memberData['new_chat_member']['status'] ?? null;
+            
+            if ($oldStatus !== 'member' && $newStatus === 'member') {
+                // User joined the group
+                $this->groupService->handleNewChatMember($chatId, $memberData['new_chat_member']);
+            } elseif ($oldStatus === 'member' && $newStatus !== 'member') {
+                // User left or was banned
+                $this->groupService->handleLeftChatMember($chatId, $memberData['new_chat_member']);
+            }
             return;
         }
         
@@ -117,6 +177,18 @@ class BaleController extends Controller
         $chatId = $message['chat']['id'];
         $from = $message['from'];
         $document = $message['document'];
+        $chatType = $message['chat']['type'] ?? 'private';
+        
+        // Ignore document messages from groups - only handle private messages
+        if ($chatType !== 'private') {
+            Log::info('Ignoring group document message', [
+                'chat_id' => $chatId,
+                'chat_type' => $chatType,
+                'from_user_id' => $from['id'] ?? 'unknown',
+                'file_name' => $document['file_name'] ?? 'unknown'
+            ]);
+            return;
+        }
         
         // Try to find user, but don't create automatically
         $user = $this->userService->findByBaleChatId($from['id']);
@@ -353,6 +425,17 @@ class BaleController extends Controller
         $chatId = $message['chat']['id'];
         $from = $message['from'];
         $contact = $message['contact'];
+        $chatType = $message['chat']['type'] ?? 'private';
+        
+        // Ignore contact messages from groups - only handle private messages
+        if ($chatType !== 'private') {
+            Log::info('Ignoring group contact message', [
+                'chat_id' => $chatId,
+                'chat_type' => $chatType,
+                'from_user_id' => $from['id'] ?? 'unknown'
+            ]);
+            return;
+        }
         
         // Create or update user based on phone number
         $phoneNumber = $this->userService->normalizePhoneNumber($contact['phone_number']);
@@ -374,6 +457,18 @@ class BaleController extends Controller
         $chatId = $message['chat']['id'];
         $from = $message['from'];
         $text = $message['text'];
+        $chatType = $message['chat']['type'] ?? 'private';
+        
+        // Ignore messages from groups - only handle private messages
+        if ($chatType !== 'private') {
+            Log::info('Ignoring group message', [
+                'chat_id' => $chatId,
+                'chat_type' => $chatType,
+                'from_user_id' => $from['id'] ?? 'unknown',
+                'text' => $text
+            ]);
+            return;
+        }
         
         // Try to find user, but don't create automatically
         $user = $this->userService->findByBaleChatId($from['id']);

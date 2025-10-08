@@ -10,6 +10,8 @@ class UserGroupStatus extends Model
 {
     use HasFactory;
 
+    protected $table = 'user_group_status';
+
     protected $fillable = [
         'user_id',
         'group_id',
