@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\User;
 use Illuminate\Support\Facades\Log;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use Morilog\Jalali\Jalalian;
 
 class ExcelService
 {
@@ -480,7 +481,9 @@ class ExcelService
             'J1' => 'احرازکننده',
             'K1' => 'گروه‌ها',
             'L1' => 'تاریخ ایجاد',
-            'M1' => 'تاریخ بروزرسانی'
+            'M1' => 'تاریخ بروزرسانی',
+            'N1' => 'وضعیت ربات',
+            'O1' => 'چت آی‌دی'
         ];
         
         foreach ($headers as $cell => $value) {
@@ -488,7 +491,7 @@ class ExcelService
         }
         
         // Style headers
-        $headerRange = 'A1:M1';
+        $headerRange = 'A1:O1';
         $sheet->getStyle($headerRange)->getFont()->setBold(true);
         $sheet->getStyle($headerRange)->getFill()
             ->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
@@ -505,7 +508,7 @@ class ExcelService
             $sheet->setCellValue('F' . $row, $this->getRoleName($user->role));
             $sheet->setCellValue('G' . $row, $user->event_access_granted ? 'دارد' : 'ندارد');
             $sheet->setCellValue('H' . $row, $user->attended_at ? 'حاضر' : 'غایب');
-            $sheet->setCellValue('I' . $row, $user->attended_at ? $user->attended_at->format('Y-m-d H:i:s') : '');
+            $sheet->setCellValue('I' . $row, $user->attended_at ? $this->formatPersianDateTime($user->attended_at) : '');
             $sheet->setCellValue('J' . $row, $user->attendVerifiedBy ? $user->attendVerifiedBy->full_name : '');
             
             // Get group names
@@ -514,14 +517,21 @@ class ExcelService
             })->implode(', ');
             $sheet->setCellValue('K' . $row, $groupNames);
             
-            $sheet->setCellValue('L' . $row, $user->created_at->format('Y-m-d H:i:s'));
-            $sheet->setCellValue('M' . $row, $user->updated_at->format('Y-m-d H:i:s'));
+            $sheet->setCellValue('L' . $row, $this->formatPersianDateTime($user->created_at));
+            $sheet->setCellValue('M' . $row, $this->formatPersianDateTime($user->updated_at));
+            
+            // Check if user has started the bot (has bale_chat_id)
+            $botStatus = $user->bale_chat_id ? 'استارت زده' : 'استارت نزده';
+            $sheet->setCellValue('N' . $row, $botStatus);
+            
+            // Add Bale chat ID
+            $sheet->setCellValue('O' . $row, $user->bale_chat_id ?? '');
             
             $row++;
         }
         
         // Auto-size columns
-        foreach (range('A', 'M') as $column) {
+        foreach (range('A', 'O') as $column) {
             $sheet->getColumnDimension($column)->setAutoSize(true);
         }
         
@@ -558,5 +568,23 @@ class ExcelService
             'user' => 'کاربر عادی',
             default => 'نامشخص'
         };
+    }
+
+    /**
+     * Format datetime to Persian (Shamsi) with Tehran timezone
+     */
+    private function formatPersianDateTime($datetime): string
+    {
+        if (!$datetime) {
+            return '';
+        }
+
+        // Convert to Tehran timezone
+        $tehranDateTime = $datetime->setTimezone('Asia/Tehran');
+        
+        // Convert to Persian date
+        $jalali = Jalalian::fromCarbon($tehranDateTime);
+        
+        return $jalali->format('Y/m/d H:i:s');
     }
 }

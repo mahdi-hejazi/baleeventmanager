@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\User;
 use Illuminate\Support\Facades\Log;
+use Morilog\Jalali\Jalalian;
 
 class MessageService
 {
@@ -180,7 +181,7 @@ class MessageService
     {
         $message = "✅ احراز ورود با موفقیت انجام شد!\n\n";
         $message .= $this->getUserInfoMessage($targetUser);
-        $message .= "\n\n⏰ زمان احراز: " . now()->format('Y-m-d H:i:s');
+        $message .= "\n\n⏰ زمان احراز: " . $this->formatPersianDateTime(now());
         $message .= "\n👤 احرازکننده: " . $admin->full_name;
         $message .= "\n\nبرای احراز شماره بعدی، شماره تماس یا کد ملی را وارد کنید:";
         
@@ -360,5 +361,23 @@ class MessageService
             'user' => 'کاربر عادی',
             default => 'نامشخص'
         };
+    }
+
+    /**
+     * Format datetime to Persian (Shamsi) with Tehran timezone
+     */
+    private function formatPersianDateTime($datetime): string
+    {
+        if (!$datetime) {
+            return '';
+        }
+
+        // Convert to Tehran timezone
+        $tehranDateTime = $datetime->setTimezone('Asia/Tehran');
+        
+        // Convert to Persian date
+        $jalali = Jalalian::fromCarbon($tehranDateTime);
+        
+        return $jalali->format('Y/m/d H:i:s');
     }
 }

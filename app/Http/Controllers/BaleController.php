@@ -11,6 +11,7 @@ use App\Services\SessionService;
 use App\Services\UserService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Morilog\Jalali\Jalalian;
 
 class BaleController extends Controller
 {
@@ -761,7 +762,7 @@ class BaleController extends Controller
             $message .= $this->getUserInfoMessage($targetUser);
             
             if ($targetUser->attended_at && $targetUser->attendVerifiedBy) {
-                $message .= "\n\n⏰ زمان احراز: " . $targetUser->attended_at->format('Y-m-d H:i:s');
+                $message .= "\n\n⏰ زمان احراز: " . $this->formatPersianDateTime($targetUser->attended_at);
                 $message .= "\n👤 احرازکننده: " . $targetUser->attendVerifiedBy->full_name;
             }
             
@@ -1158,7 +1159,7 @@ class BaleController extends Controller
             // User is still in verification mode, keep them there
             $message = "✅ احراز ورود با موفقیت انجام شد!\n\n";
             $message .= $this->getUserInfoMessage($targetUser);
-            $message .= "\n\n⏰ زمان احراز: " . now()->format('Y-m-d H:i:s');
+            $message .= "\n\n⏰ زمان احراز: " . $this->formatPersianDateTime(now());
             $message .= "\n👤 احرازکننده: " . $user->full_name;
             $message .= "\n\nبرای احراز شماره بعدی، شماره تماس یا کد ملی را وارد کنید:";
             
@@ -1168,7 +1169,7 @@ class BaleController extends Controller
             // User is no longer in verification mode, send success message with appropriate keyboard
             $message = "✅ احراز ورود با موفقیت انجام شد!\n\n";
             $message .= $this->getUserInfoMessage($targetUser);
-            $message .= "\n\n⏰ زمان احراز: " . now()->format('Y-m-d H:i:s');
+            $message .= "\n\n⏰ زمان احراز: " . $this->formatPersianDateTime(now());
             $message .= "\n👤 احرازکننده: " . $user->full_name;
             
             $keyboard = $this->getKeyboardForUser($user);
@@ -1216,6 +1217,24 @@ class BaleController extends Controller
     {
         $keyboardService = app(KeyboardService::class);
         return $keyboardService->getKeyboardForUser($user);
+    }
+
+    /**
+     * Format datetime to Persian (Shamsi) with Tehran timezone
+     */
+    private function formatPersianDateTime($datetime): string
+    {
+        if (!$datetime) {
+            return '';
+        }
+
+        // Convert to Tehran timezone
+        $tehranDateTime = $datetime->setTimezone('Asia/Tehran');
+        
+        // Convert to Persian date
+        $jalali = Jalalian::fromCarbon($tehranDateTime);
+        
+        return $jalali->format('Y/m/d H:i:s');
     }
 
 }
