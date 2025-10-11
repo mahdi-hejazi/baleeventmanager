@@ -64,3 +64,4 @@ class TestBotPermissions extends Command
         }
     }
 }
+
