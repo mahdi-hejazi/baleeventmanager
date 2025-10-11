@@ -15,23 +15,23 @@ class SuperAdminSeeder extends Seeder
     {
         $superAdmins = [
             [
-                'phone_number' => '989910691698',
+                'phone_number' => ' ',
                 'first_name' => 'برنامه',
                 'last_name' => 'نویس',
                 'role' => 'super_admin',
                 'event_access_granted' => true,
             ],
             [
-                'phone_number' => '989112166887',
-                'first_name' => 'هادی',
-                'last_name' => 'رستم پور',
+                'phone_number' => ' ',
+                'first_name' => ' ',
+                'last_name' => '  پور',
                 'role' => 'super_admin',
                 'event_access_granted' => true,
             ],
             [
-                'phone_number' => '989111157181',
-                'first_name' => 'مجتبی',
-                'last_name' => 'فروغی',
+                'phone_number' => ' ',
+                'first_name' => ' ',
+                'last_name' => ' ',
                 'role' => 'super_admin',
                 'event_access_granted' => true,
             ],
